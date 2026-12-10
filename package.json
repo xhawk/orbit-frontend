@@ -1,0 +1,12 @@
+{
+  "name": "orbit-frontend",
+  "version": "1.0.0",
+  "description": "Orbit dashboard — näyttää dev-platformin Docker-kontit osoitteessa orbit.home.arpa",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
