@@ -27,8 +27,4 @@ Dockerfile käyttää samaa multi-stage rakennetta kuin test-service: `run`-vaih
 
 ## Deployment dev-platformille
 
-Sama malli kuin test-service:
-
-1. `.github/workflows/deploy.yml` buildaa imagen jokaisesta `main`-haaran pushista ja puskee sen GHCR:ään (`ghcr.io/xhawk/orbit-frontend:latest` ja `:sha`), minkä jälkeen deploy-jobi ajaa SSH:lla dev-platformilla `/opt/apps/orbit-frontend/deploy.sh`.
-2. Dev-platformilla `/opt/apps/orbit-frontend/` sisältää `compose.yaml` (verkko `caddy_proxy`, docker.sock mountattuna), `.env` (GHCR-tunnukset) ja `deploy.sh` (pull + up + health check + rollback).
-3. Caddy reitittää osoitteen `orbit.home.arpa` konttiin: `/etc/caddy/conf.d/orbit.caddy` → `reverse_proxy orbit-frontend:8080`.
+Deploy-malli (GHCR-image → SSH → `/opt/apps/orbit-frontend/deploy.sh`, Caddy-reititys `orbit.home.arpa`) on dokumentoitu erikseen repossa **[xhawk/dev-platform](https://github.com/xhawk/dev-platform)** (ks. `docs/deployment.md`).
