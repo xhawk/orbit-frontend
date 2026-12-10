@@ -23,7 +23,7 @@ docker run -p 8080:8080 -v /var/run/docker.sock:/var/run/docker.sock:ro orbit-fr
 curl http://localhost:8080/health
 ```
 
-Dockerfile käyttää samaa multi-stage rakennetta kuin test-service: `run`-vaihe on kevyt `node:20-alpine` -image joka ajaa vain `server.js`:n. Kontti tarvitsee lukuoikeuden Docker-sockettiin, jotta se näkee dev-platformin kontit.
+Dockerfile käyttää samaa multi-stage rakennetta kuin test-service: `run`-vaihe on kevyt `node:20-alpine` -image joka ajaa vain `server.js`:n. Kontti tarvitsee lukuoikeuden Docker-sockettiin (`/var/run/docker.sock`, read-only), jotta se näkee dev-platformin kontit. Koska kontti ajaa `node`-käyttäjänä, compose.yaml:ssa on lisäksi `group_add: ["983"]` (hostin docker-ryhmän gid), muuten sockettiin ei pääse käsiksi.
 
 ## Deployment dev-platformille
 
