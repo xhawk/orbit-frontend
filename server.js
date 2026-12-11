@@ -5,6 +5,9 @@ const http = require('http');
 const PORT = process.env.PORT || 8080;
 const HOST = process.env.HOST || '0.0.0.0';
 const DOCKER_SOCKET = process.env.DOCKER_SOCKET || '/var/run/docker.sock';
+// Kun ORBIT_API_URL on asetettu, sovellukset haetaan Orbit Controllerin
+// rekisteristä (vain rekisteröidyt sovellukset) eikä Docker-socketista.
+const ORBIT_API_URL = (process.env.ORBIT_API_URL || '').replace(/\/+$/, '');
 
 function dockerGet(path) {
   return new Promise((resolve, reject) => {
@@ -35,7 +38,42 @@ function formatUptime(seconds) {
   return `${m} min`;
 }
 
+// collectOrbitApps hakee sovellukset Orbit-serverin admin-API:sta
+// (GET /api/applications) ja muotoilee ne samaan korttimalliin kuin
+// Docker-tila. Näin näkyvissä ovat vain Orbit-rekisterin sovellukset
+// (esim. test-service), eivät kaikki Docker-kontit (caddy, orbit-frontend).
+async function collectOrbitApps() {
+  const res = await fetch(ORBIT_API_URL + '/api/applications', {
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) throw new Error('Orbit API ' + ORBIT_API_URL + ' vastasi HTTP ' + res.status);
+  const body = await res.json();
+  const apps = (body.applications || [])
+    .map((a) => {
+      const running = a.status === 'running' || a.status === 'healthy' || a.status === 'succeeded';
+      return {
+        name: a.name,
+        image: a.image,
+        state: running ? 'running' : (a.status || 'unknown'),
+        running,
+        status: a.domain || '',
+        uptimeSec: null,
+        ports: [],
+        labels: {},
+        digest: a.current_digest || '',
+      };
+    })
+    .sort((a, b) => (b.running - a.running) || a.name.localeCompare(b.name));
+  return {
+    dockerAvailable: true,
+    source: 'orbit-server',
+    apps,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
 async function collectApps() {
+  if (ORBIT_API_URL) return collectOrbitApps();
   const [containersRes, infoRes, versionRes] = await Promise.all([
     dockerGet('/containers/json?all=true'),
     dockerGet('/info').catch(() => null),
@@ -147,7 +185,7 @@ const PAGE = `<!DOCTYPE html>
   <h1>orbit<span class="dot">.</span>home<span class="dot">.</span>arpa</h1>
   <span class="meta" id="meta"></span>
 </header>
-<p class="sub">Dev-platformin (192.168.50.28) käynnissä olevat sovellukset — Docker-kontit</p>
+<p class="sub" id="sub">Dev-platformin (192.168.50.28) käynnissä olevat sovellukset</p>
 <div class="summary" id="summary"></div>
 <div id="warn"></div>
 <div class="grid" id="grid"></div>
@@ -167,8 +205,11 @@ function esc(s) {
 function render(data) {
   const meta = document.getElementById('meta');
   meta.textContent = 'päivitetty ' + new Date(data.generatedAt).toLocaleTimeString('fi-FI');
+  document.getElementById('sub').textContent = data.source === 'orbit-server'
+    ? 'Dev-platformin (192.168.50.28) Orbit-sovellukset — orbit-serverin rekisteri'
+    : 'Dev-platformin (192.168.50.28) käynnissä olevat sovellukset — Docker-kontit';
   const warn = document.getElementById('warn');
-  warn.innerHTML = data.dockerAvailable ? '' : '<div class="warn">' + esc(data.error || 'Docker ei saatavilla') + '</div>';
+  warn.innerHTML = data.dockerAvailable ? '' : '<div class="warn">' + esc(data.error || 'Tietolähde ei saatavilla') + '</div>';
   const running = data.apps.filter(a => a.running);
   const stopped = data.apps.filter(a => !a.running);
   document.getElementById('summary').innerHTML =
@@ -185,9 +226,10 @@ function render(data) {
     const ports = a.ports.filter(p => p.publicPort).map(p =>
       '<a class="port" href="http://' + location.hostname + ':' + p.publicPort + '" target="_blank" rel="noopener">' + p.publicPort + ' → ' + p.privatePort + '/' + esc(p.type) + '</a>'
     ).join('');
+    const digest = a.digest ? ' · ' + esc(a.digest.replace(/^sha256:/, '').slice(0, 12)) : '';
     return '<div class="card ' + (a.running ? 'running' : 'stopped') + '">' +
       '<h2>' + esc(a.name) + '<span class="badge ' + (a.running ? 'running">käynnissä' : 'stopped">pysähtynyt') + '</span></h2>' +
-      '<div class="image">' + esc(a.image) + '</div>' +
+      '<div class="image">' + esc(a.image) + digest + '</div>' +
       '<div class="row"><span>' + esc(a.status) + '</span><span>käyttöaika: ' + esc(a.running ? (a.uptimeSec != null ? Math.round(a.uptimeSec / 60) + ' min' : '–') : '–') + '</span></div>' +
       (ports ? '<div class="ports">' + ports + '</div>' : '') +
     '</div>';
@@ -231,5 +273,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`Orbit dashboard listening on http://${HOST}:${PORT}/ (docker socket: ${DOCKER_SOCKET})`);
+  console.log(`Orbit dashboard listening on http://${HOST}:${PORT}/ (${ORBIT_API_URL ? 'orbit API: ' + ORBIT_API_URL : 'docker socket: ' + DOCKER_SOCKET})`);
 });

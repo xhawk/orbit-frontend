@@ -1,17 +1,23 @@
 # orbit-frontend
 
-Orbit-dashboard osoitteeseen **orbit.home.arpa**. Näyttää selaimessa, mitkä sovellukset (Docker-kontit) ovat käynnissä dev-platformilla (192.168.50.28).
+Orbit-dashboard osoitteeseen **orbit.home.arpa**. Näyttää selaimessa dev-platformin (192.168.50.28) sovellukset.
+
+## Tietolähde
+
+- `ORBIT_API_URL` asetettu (esim. `http://100.123.237.50:8090` dev-platformilla): sovellukset haetaan **orbit-serverin** rekisteristä (`GET /api/applications`). Näkyvissä ovat vain Orbit-rekisterin sovellukset — ei kaikkia Docker-kontteja (caddy, orbit-frontend).
+- `ORBIT_API_URL` tyhjä: vanha tila, kontit luetaan Docker-socketista (`/var/run/docker.sock`).
 
 ## Endpointit
 
 - `GET /` → dashboard (HTML, päivittyy 10 s välein)
-- `GET /api/apps` → JSON: kontit Docker-socketin kautta (`/var/run/docker.sock`)
+- `GET /api/apps` → JSON: sovellukset orbit-serveriltä tai Docker-socketin kautta
 - `GET /health` → `200 OK` + `{"status":"ok","uptime":...}`
 
 ## Paikallinen ajo
 
 ```bash
-DOCKER_SOCKET=/var/run/docker.sock npm start   # kuuntelee http://0.0.0.0:8080/
+ORBIT_API_URL=http://100.123.237.50:8090 npm start   # Orbit-serverin rekisteri (suositus)
+DOCKER_SOCKET=/var/run/docker.sock npm start         # fallback: suoraan Docker-socketista
 PORT=3000 npm start
 ```
 
